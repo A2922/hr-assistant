@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HR dashboard | HR Policy Assistant</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside>
+    <div class="brand">HR Assistant</div>
+    <div class="me">
+      <div class="avatar" id="avatar"></div>
+      <div><div id="meName" style="font-weight:600"></div><span class="badge" id="meRole"></span></div>
+    </div>
+    <nav>
+      <a href="/hr" class="active">HR dashboard</a>
+      <a href="/manager">Try the chat</a>
+    </nav>
+    <button class="btn-outline" id="logout" type="button" style="margin-top:auto">Sign out</button>
+  </aside>
+  <main>
+    <header class="top">
+      <h1>HR dashboard</h1>
+      <span>Tickets, leave approvals, documents and user accounts. Only admins can see this page.</span>
+    </header>
+    <div class="content">
+      <div class="tabs" role="tablist">
+        <button type="button" id="tabTickets" class="active">Tickets</button>
+        <button type="button" id="tabApprovals">Leave requests</button>
+        <button type="button" id="tabDocs">Documents</button>
+        <button type="button" id="tabUsers">Users</button>
+        <button type="button" id="tabPolicy">Leave policy</button>
+      </div>
+
+      <!-- Tickets -->
+      <section id="viewTickets">
+        <div class="ticket-summary" id="ticketSummary"></div>
+        <div class="toolbar">
+          <span class="hint" id="ticketCount"></span>
+          <label class="hint">Search
+            <input id="ticketSearch" class="ticket-search" type="search" placeholder="Subject, employee, or details">
+          </label>
+          <label class="hint">Show
+            <select id="ticketFilter">
+              <option value="all">All tickets</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In progress</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </label>
+          <label class="hint">Priority
+            <select id="ticketPriorityFilter">
+              <option value="all">All priorities</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="normal">Normal</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <button type="button" class="btn-outline" id="refreshTicketsButton">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Creator</th><th>Request</th><th>Category / priority</th><th>Status</th><th>Latest activity</th><th></th></tr></thead>
+            <tbody id="ticketRows"></tbody>
+          </table>
+          <div class="empty" id="ticketEmpty" hidden>No tickets here yet.</div>
+        </div>
+      </section>
+
+      <section id="viewApprovals" hidden>
+        <div class="toolbar">
+          <span class="hint" id="leaveApprovalCount"></span>
+          <label class="hint">Status
+            <select id="leaveFilter" class="leave-filter">
+              <option value="all">All leaves</option>
+              <option value="PENDING_APPROVAL">New / pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </label>
+          <button type="button" class="btn-outline" id="refreshLeaveApprovals">Refresh</button>
+        </div>
+        <div class="leave-summary" id="leaveSummary"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Request</th><th>Employee</th><th>Leave</th><th>Dates</th><th>Manager</th><th>Status</th><th>Decision</th></tr></thead>
+            <tbody id="leaveApprovalRows"></tbody>
+          </table>
+          <div class="empty" id="leaveApprovalEmpty" hidden>No leave requests match this filter.</div>
+        </div>
+      </section>
+
+      <!-- Documents -->
+      <section id="viewDocs" hidden>
+        <form class="panel" id="uploadForm">
+          <h2>Upload a policy PDF</h2>
+          <div class="field"><label for="file">PDF file (max 10 MB)</label><input id="file" type="file" accept="application/pdf" required></div>
+          <div class="field"><label for="access">Who can read it</label>
+            <select id="access"><option value="employee">Employees and managers</option><option value="manager">Managers only</option><option value="everyone">Everyone (employees, managers, and HR)</option></select>
+          </div>
+          <button class="btn" id="uploadBtn" type="submit">Upload and index</button>
+          <div class="error" id="uploadError" role="alert"></div>
+          <div class="ok" id="uploadOk" hidden></div>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>File</th><th>Access</th><th>Chunks</th><th>Added by</th></tr></thead>
+            <tbody id="docRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Users -->
+      <section id="viewUsers" hidden>
+        <form class="panel" id="departmentForm">
+          <h2>Departments</h2>
+          <div class="field"><label for="departmentName">Add a department</label>
+            <input id="departmentName" required minlength="2" maxlength="80"></div>
+          <button class="btn" id="departmentBtn" type="submit">Add department</button>
+          <div class="error" id="departmentError" role="alert"></div>
+          <div class="side-list" id="departmentList"></div>
+        </form>
+        <form class="panel" id="userForm">
+          <h2>Create a user</h2>
+          <div class="field"><label for="newUsername">Username</label>
+            <input id="newUsername" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.\-]{3,30}" autocomplete="off">
+            <span class="hint">3 to 30 characters: letters, numbers, dot, dash or underscore.</span></div>
+          <div class="field"><label for="newEmail">Email</label>
+            <input id="newEmail" type="email" required maxlength="254" autocomplete="email">
+            <span class="hint">Used to send password-reset codes.</span></div>
+          <div class="field"><label for="newPassword">Password</label>
+            <input id="newPassword" type="text" required minlength="8" maxlength="100" autocomplete="off">
+            <span class="hint">At least 8 characters. Share it with the person; they sign in with it.</span></div>
+          <div class="field"><label for="newRole">Role</label>
+            <select id="newRole"><option value="employee">Employee</option><option value="manager">Manager</option><option value="admin">Admin (HR)</option></select></div>
+          <button class="btn" id="userBtn" type="submit">Create user</button>
+          <div class="error" id="userError" role="alert"></div>
+          <div class="ok" id="userOk" hidden></div>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Reporting manager</th><th>Department</th><th>Account</th><th>Actions</th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="viewPolicy" hidden>
+        <div class="panel">
+          <h2>Explicit leave-policy rules</h2>
+          <p class="hint">Only clearly matched rules are shown. Conflicting active statements block automated validation and require HR review.</p>
+          <div id="policySummary" role="status"></div>
+          <ul id="policyRules"></ul>
+          <h3>Policy sources and effective dates</h3>
+          <ul id="policySources"></ul>
+          <h3>Conflicts</h3>
+          <ul id="policyConflicts"></ul>
+          <h3>Policy metadata issues</h3>
+          <ul id="policyIssues"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+<script>
+  const session = requireRole(["admin"]);
+  if (session) start(session);
+
+  let allTickets = [];
+  let allDepartments = [];
+  let allLeaveRequests = [];
+
+  function start(session) {
+    initShell(session);
+    const tabs = {
+      Tickets: $("viewTickets"),
+      Approvals: $("viewApprovals"),
+      Docs: $("viewDocs"),
+      Users: $("viewUsers"),
+      Policy: $("viewPolicy"),
+    };
+    Object.keys(tabs).forEach((name) => {
+      $("tab" + name).onclick = () => {
+        Object.keys(tabs).forEach((n) => { tabs[n].hidden = n !== name; $("tab" + n).classList.toggle("active", n === name); });
+        if (name === "Tickets") loadTickets();
+        if (name === "Approvals") loadLeaveApprovals();
+        if (name === "Docs") loadDocs();
+        if (name === "Users") { loadUsers(); loadDepartments(); }
+        if (name === "Policy") loadPolicyReview();
+      };
+    });
+    $("ticketFilter").onchange = renderTickets;
+    $("ticketPriorityFilter").onchange = renderTickets;
+    $("ticketSearch").oninput = renderTickets;
+    $("refreshTicketsButton").onclick = loadTickets;
+    $("leaveFilter").onchange = renderLeaveApprovals;
+    $("refreshLeaveApprovals").onclick = loadLeaveApprovals;
+    loadTickets();
+  }
+
+  // ---- tickets ----
+  async function loadTickets() {
+    try { allTickets = await api("/tickets"); renderTickets(); } catch (e) { $("ticketCount").textContent = e.message; }
+  }
+
+  function renderTickets() {
+    const statusFilter = $("ticketFilter").value;
+    const priorityFilter = $("ticketPriorityFilter").value;
+    const search = $("ticketSearch").value.trim().toLowerCase();
+    const rows = allTickets.filter((ticket) => {
+      const searchable = [ticket.id, ticket.username, ticket.subject, ticket.details, ticket.category]
+        .join(" ").toLowerCase();
+      return (statusFilter === "all" || ticket.status === statusFilter) &&
+        (priorityFilter === "all" || ticket.priority === priorityFilter) &&
+        (!search || searchable.includes(search));
+    });
+    const openCount = allTickets.filter((ticket) => ticket.status === "open").length;
+    const progressCount = allTickets.filter((ticket) => ticket.status === "in_progress").length;
+    const resolvedCount = allTickets.filter((ticket) => ticket.status === "resolved").length;
+    $("ticketSummary").replaceChildren(
+      ticketStat(allTickets.length, "Total tickets", "total"),
+      ticketStat(openCount, "Open", "open"),
+      ticketStat(progressCount, "In progress", "progress"),
+      ticketStat(resolvedCount, "Resolved", "resolved")
+    );
+    $("ticketCount").textContent = rows.length + " of " + allTickets.length +
+      " ticket" + (allTickets.length === 1 ? "" : "s");
+    $("ticketEmpty").hidden = rows.length > 0;
+    $("ticketRows").replaceChildren(...rows.map((t) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", t.id));
+      tr.appendChild(el("td", t.username));
+      const req = el("td"); req.appendChild(el("div", t.subject, "subject"));
+      if (t.details) req.appendChild(el("div", t.details, "sub"));
+      tr.appendChild(req);
+      const meta = el("td");
+      meta.appendChild(el("div", t.category, "ticket-category"));
+      const priority = document.createElement("select");
+      priority.setAttribute("aria-label", "Priority for ticket " + t.id);
+      ["low", "normal", "high", "urgent"].forEach((value) => {
+        const option = el("option", priorityLabel(value));
+        option.value = value;
+        option.selected = value === t.priority;
+        priority.appendChild(option);
+      });
+      priority.onchange = async () => {
+        priority.disabled = true;
+        try {
+          await api("/tickets/" + t.id + "/priority", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ priority: priority.value }),
+          });
+          await loadTickets();
+        } catch (error) {
+          alert(error.message);
+          await loadTickets();
+        }
+      };
+      meta.appendChild(priority);
+      tr.appendChild(meta);
+      const st = el("td"); st.appendChild(el("span", statusLabel(t.status), "badge " + t.status)); tr.appendChild(st);
+      const activity = el("td");
+      const age = ticketAge(t.created_at);
+      activity.appendChild(el("span", age.label, "ticket-age " + age.className));
+      activity.appendChild(el(
+        "div",
+        t.last_message
+          ? (t.last_message_by || "Latest reply") + ": " + t.last_message +
+            (t.last_message_at ? " · " + fmtTime(t.last_message_at) : "")
+          : "No replies yet",
+        "sub"
+      ));
+      activity.appendChild(el(
+        "div",
+        "Last activity · " + fmtTime(t.updated_at || t.created_at),
+        "ticket-activity-time"
+      ));
+      tr.appendChild(activity);
+      const action = el("td");
+      const open = el("button", "Open", "btn-outline");
+      open.type = "button";
+      open.onclick = () => openTicketDialog(t.id);
+      action.appendChild(open); tr.appendChild(action);
+      return tr;
+    }));
+  }
+
+  function ticketStat(value, label, kind) {
+    const card = el("div", null, "ticket-stat " + kind);
+    card.appendChild(el("strong", String(value)));
+    card.appendChild(el("span", label));
+    return card;
+  }
+
+  function ticketAge(createdAt) {
+    const date = new Date(String(createdAt).replace(" ", "T") + "Z");
+    const hours = (Date.now() - date.getTime()) / 3600000;
+    if (isNaN(hours)) return { label: "Age unavailable", className: "" };
+    if (hours < 24) return { label: "Today", className: "fresh" };
+    const days = Math.floor(hours / 24);
+    return { label: days + " day" + (days === 1 ? "" : "s") + " old", className: days > 7 ? "aging" : "" };
+  }
+
+  async function loadLeaveApprovals() {
+    $("leaveApprovalCount").textContent = "Loading pending requests...";
+    try {
+      allLeaveRequests = await api("/leave-requests/all");
+      renderLeaveApprovals();
+    } catch (error) {
+      $("leaveApprovalCount").textContent = error.message;
+      $("leaveApprovalRows").replaceChildren();
+    }
+  }
+
+  function renderLeaveApprovals() {
+    const statusFilter = $("leaveFilter").value;
+    const pending = allLeaveRequests.filter((r) => r.status === "PENDING_APPROVAL").length;
+    const approved = allLeaveRequests.filter((r) => r.status === "APPROVED").length;
+    const rejected = allLeaveRequests.filter((r) => r.status === "REJECTED").length;
+    $("leaveSummary").replaceChildren(
+      leaveStat(pending, "New / pending"),
+      leaveStat(approved, "Approved"),
+      leaveStat(rejected, "Rejected")
+    );
+    const requests = allLeaveRequests.filter((r) => statusFilter === "all" || r.status === statusFilter);
+    $("leaveApprovalCount").textContent = requests.length + " leave request" + (requests.length === 1 ? "" : "s");
+    $("leaveApprovalEmpty").hidden = requests.length > 0;
+    $("leaveApprovalRows").replaceChildren(...requests.map((request) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", request.request_id));
+      tr.appendChild(el("td", request.employee_username));
+      tr.appendChild(el("td", request.leave_type_name));
+      tr.appendChild(el("td", request.start_date + " – " + request.end_date + " (" + request.leave_days + " days)"));
+      tr.appendChild(el("td", request.manager_username || "Unassigned"));
+      const status = el("td");
+      const statusName = request.status === "PENDING_APPROVAL" ? "pending" : request.status.toLowerCase();
+      const statusText = request.status === "PENDING_APPROVAL" ? "Pending" : cap(request.status);
+      status.appendChild(el("span", statusText, "leave-table-status " + statusName));
+      tr.appendChild(status);
+      const decision = el("td");
+      const details = el("button", "View details", "btn-outline");
+      details.type = "button";
+      details.onclick = () => openLeaveDetails(request);
+      decision.appendChild(details);
+      if (request.status === "PENDING_APPROVAL") {
+        const actions = el("div", null, "leave-manager-actions");
+        const approve = el("button", "Approve", "btn-outline");
+        approve.onclick = async () => {
+          const certificateVerified = !request.certificate_required || confirm("Confirm that you reviewed the required medical certificate.");
+          if (request.certificate_required && !certificateVerified) return;
+          try {
+            await api("/leave-requests/" + request.id + "/decision", {
+              method: "POST", headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({decision: "approve", certificate_verified: request.certificate_required && certificateVerified})
+            });
+            await loadLeaveApprovals();
+          } catch (error) { alert(error.message); }
+        };
+        const reject = el("button", "Reject", "btn-outline");
+        reject.onclick = async () => {
+          const comments = prompt("Reason for rejection") || "";
+          try {
+            await api("/leave-requests/" + request.id + "/decision", {
+              method: "POST", headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({decision: "reject", comments})
+            });
+            await loadLeaveApprovals();
+          } catch (error) { alert(error.message); }
+        };
+        actions.append(approve, reject);
+        decision.appendChild(actions);
+      } else {
+        const text = request.approver_username
+          ? "By " + request.approver_username + (request.decision_comments ? ": " + request.decision_comments : "")
+          : "Decision recorded";
+        decision.appendChild(el("span", text, "hint"));
+      }
+      tr.appendChild(decision);
+      return tr;
+    }));
+  }
+
+  function leaveStat(value, label) {
+    const card = el("div", null, "leave-stat");
+    card.appendChild(el("strong", String(value)));
+    card.appendChild(el("span", label));
+    return card;
+  }
+
+  // ---- documents ----
+  async function loadDocs() {
+    try {
+      const docs = await api("/documents");
+      $("docRows").replaceChildren(...docs.map((d) => {
+        const tr = el("tr");
+        tr.appendChild(el("td", d.filename));
+        const accessLabel = d.access === "manager"
+          ? "Manager only"
+          : d.access === "everyone" ? "Everyone" : "Employees and managers";
+        const a = el("td");
+        a.appendChild(el("span", accessLabel, "badge " + (d.access === "manager" ? "manager" : "")));
+        tr.appendChild(a);
+        tr.appendChild(el("td", d.chunks));
+        tr.appendChild(el("td", d.uploaded_by));
+        return tr;
+      }));
+    } catch (e) {}
+  }
+
+  async function loadPolicyReview() {
+    try {
+      const review = await api("/leave-policy/review");
+      $("policySummary").textContent = review.review_required
+        ? "Review required: conflicting leave rules or policy metadata issues were found."
+        : "No conflicting explicit leave rules were found.";
+      $("policyRules").replaceChildren(...Object.entries(review.rules).map(([name, value]) => {
+        return el("li", name.replace(/_/g, " ") + ": " + value);
+      }));
+      $("policySources").replaceChildren(...review.sources.map((source) => {
+        return el(
+          "li",
+          source.source + " · effective date: " +
+            (source.effective_date || "not specified") +
+            (source.current ? "" : " · future-dated")
+        );
+      }));
+      $("policyConflicts").replaceChildren(...review.conflicts.map((conflict) => {
+        const values = conflict.values.map((entry) =>
+          entry.value + " (" + entry.sources.join(", ") + ")"
+        ).join("; ");
+        return el("li", conflict.rule + ": " + values);
+      }));
+      if (!review.conflicts.length) {
+        $("policyConflicts").appendChild(el("li", "No conflicts detected."));
+      }
+      $("policyIssues").replaceChildren(...review.issues.map((issue) =>
+        el("li", issue.source + ": " + issue.issue)
+      ));
+      if (!review.issues.length) {
+        $("policyIssues").appendChild(el("li", "No metadata issues detected."));
+      }
+    } catch (error) {
+      $("policySummary").textContent = error.message;
+    }
+  }
+
+  $("uploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); $("uploadError").textContent = ""; $("uploadOk").hidden = true;
+    const file = $("file").files[0]; if (!file) return;
+    const form = new FormData(); form.append("file", file); form.append("access", $("access").value);
+    $("uploadBtn").disabled = true; $("uploadBtn").textContent = "Indexing...";
+    try {
+      const r = await api("/upload", { method: "POST", body: form });
+      $("uploadOk").textContent = r.filename + " is indexed: " + r.chunks + " chunks, access: " + r.access + ".";
+      $("uploadOk").hidden = false; $("uploadForm").reset(); await loadDocs();
+    } catch (err) { $("uploadError").textContent = err.message; }
+    $("uploadBtn").disabled = false; $("uploadBtn").textContent = "Upload and index";
+  });
+
+  // ---- users ----
+  async function loadUsers() {
+    try {
+      const users = await api("/users");
+      $("userRows").replaceChildren(...users.map((u) => {
+        const tr = el("tr");
+        tr.appendChild(el("td", u.id));
+        tr.appendChild(el("td", u.username));
+        const emailCell = el("td");
+        const emailInput = document.createElement("input");
+        emailInput.type = "email"; emailInput.value = u.email || "";
+        emailInput.placeholder = "Email required for reset";
+        emailInput.setAttribute("aria-label", "Email for " + u.username);
+        const saveEmail = el("button", "Save email", "btn-outline");
+        saveEmail.type = "button";
+        saveEmail.onclick = async () => {
+          try {
+            await api("/users/" + u.id + "/email", {
+              method: "PATCH", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: emailInput.value.trim() }),
+            });
+            u.email = emailInput.value.trim();
+          } catch (e) { alert(e.message); }
+        };
+        emailCell.append(emailInput, saveEmail); tr.appendChild(emailCell);
+        const r = el("td"); r.appendChild(el("span", cap(u.role), "badge " + u.role)); tr.appendChild(r);
+        const managerCell = el("td");
+        if (u.role === "employee" || u.role === "manager") {
+          const managerSelect = document.createElement("select");
+          managerSelect.setAttribute("aria-label", "Reporting manager for " + u.username);
+          const unassigned = el("option", "Unassigned");
+          unassigned.value = "";
+          managerSelect.appendChild(unassigned);
+          users.filter((candidate) =>
+            candidate.role === "manager" && candidate.is_active && candidate.id !== u.id
+          ).forEach((candidate) => {
+            const option = el("option", candidate.username);
+            option.value = String(candidate.id);
+            managerSelect.appendChild(option);
+          });
+          managerSelect.value = u.manager_id ? String(u.manager_id) : "";
+          const saveManager = el("button", "Save", "btn-outline");
+          saveManager.type = "button";
+          saveManager.onclick = async () => {
+            try {
+              await api("/users/" + u.id + "/manager", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ manager_id: managerSelect.value ? Number(managerSelect.value) : null }),
+              });
+              u.manager_id = managerSelect.value ? Number(managerSelect.value) : null;
+            } catch (error) {
+              alert(error.message);
+            }
+          };
+          managerCell.append(managerSelect, saveManager);
+        } else {
+          managerCell.textContent = "-";
+        }
+        tr.appendChild(managerCell);
+        const departmentCell = el("td");
+        if (u.role === "employee" || u.role === "manager") {
+          const departmentSelect = document.createElement("select");
+          departmentSelect.setAttribute("aria-label", "Department for " + u.username);
+          const noDepartment = el("option", "Unassigned");
+          noDepartment.value = "";
+          departmentSelect.appendChild(noDepartment);
+          allDepartments.forEach((department) => {
+            const option = el("option", department.name);
+            option.value = String(department.id);
+            departmentSelect.appendChild(option);
+          });
+          departmentSelect.value = u.department_id ? String(u.department_id) : "";
+          const saveDepartment = el("button", "Save", "btn-outline");
+          saveDepartment.type = "button";
+          saveDepartment.onclick = async () => {
+            try {
+              await api("/users/" + u.id + "/department", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  department_id: departmentSelect.value ? Number(departmentSelect.value) : null,
+                }),
+              });
+              u.department_id = departmentSelect.value ? Number(departmentSelect.value) : null;
+            } catch (error) {
+              alert(error.message);
+            }
+          };
+          departmentCell.append(departmentSelect, saveDepartment);
+        } else {
+          departmentCell.textContent = "-";
+        }
+        tr.appendChild(departmentCell);
+        tr.appendChild(el("td", u.is_active ? "Active" : "Inactive"));
+        const actions = el("td");
+        const toggle = el("button", u.is_active ? "Deactivate" : "Reactivate", "btn-outline");
+        toggle.type = "button";
+        toggle.onclick = async () => {
+          if (u.is_active && !confirm("Deactivate " + u.username + "? Their existing tickets will be preserved.")) return;
+          try {
+            if (u.is_active) await api("/users/" + u.id, { method: "DELETE" });
+            else await api("/users/" + u.id + "/active", {
+              method: "PATCH", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ is_active: true }),
+            });
+            await loadUsers();
+          } catch (e) { alert(e.message); }
+        };
+        actions.appendChild(toggle);
+        const reset = el("button", "Send reset code", "btn-outline");
+        reset.type = "button"; reset.disabled = !u.is_active || !u.email;
+        reset.onclick = async () => {
+          try {
+            const r = await api("/users/" + u.id + "/password-reset", { method: "POST" });
+            alert(r.message);
+          } catch (e) { alert(e.message); }
+        };
+        actions.appendChild(reset); tr.appendChild(actions);
+        return tr;
+      }));
+    } catch (e) {}
+  }
+
+  async function loadDepartments() {
+    try {
+      allDepartments = await api("/departments");
+      $("departmentList").replaceChildren(...allDepartments.map((department) =>
+        el("div", department.name)
+      ));
+      await loadUsers();
+    } catch (error) {
+      $("departmentError").textContent = error.message;
+    }
+  }
+
+  $("departmentForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("departmentError").textContent = "";
+    $("departmentBtn").disabled = true;
+    try {
+      await api("/departments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: $("departmentName").value.trim() }),
+      });
+      $("departmentForm").reset();
+      await loadDepartments();
+    } catch (error) {
+      $("departmentError").textContent = error.message;
+    }
+    $("departmentBtn").disabled = false;
+  });
+
+  $("userForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); $("userError").textContent = ""; $("userOk").hidden = true;
+    $("userBtn").disabled = true;
+    try {
+      const r = await api("/users", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: $("newUsername").value.trim(),
+          email: $("newEmail").value.trim(),
+          password: $("newPassword").value,
+          role: $("newRole").value,
+        }),
+      });
+      $("userOk").textContent = "Created " + r.username + " (" + r.role + "). They can sign in now.";
+      $("userOk").hidden = false; $("userForm").reset(); await loadUsers();
+    } catch (err) { $("userError").textContent = err.message; }
+    $("userBtn").disabled = false;
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+ACCESS: employee
+EXPENSE REIMBURSEMENT POLICY
+
+Submission Deadline: Expense claims must be submitted within 30 days of the expense date through the HR portal.
+
+Receipts: A receipt is required for every expense above Rs 500.
+
+Travel: Domestic flights must be booked in economy class. Hotel stays are reimbursed up to Rs 5000 per night.
+
+Meals: The daily meal allowance during official travel is Rs 800.
+
+Approval: Claims above Rs 10000 need approval from the department manager. Reimbursement is paid within 10 working days of approval.

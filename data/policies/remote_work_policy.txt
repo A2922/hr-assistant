@@ -1,0 +1,12 @@
+ACCESS: employee
+REMOTE WORK POLICY
+
+Hybrid Model: Employees work 3 days from the office and 2 days from home each week. Office days are Tuesday, Wednesday and Thursday.
+
+Core Hours: Employees must be available online between 11:00 AM and 4:00 PM on all working days.
+
+Extra Remote Days: Working remotely for more than 2 days a week needs written approval from the reporting manager.
+
+Internet Allowance: Employees working remotely receive an internet allowance of Rs 1000 per month, paid with the monthly salary.
+
+Equipment: The company provides a laptop. Employees must keep company data secure and use the company VPN when working remotely.

@@ -1,0 +1,12 @@
+ACCESS: employee
+LEAVE POLICY
+
+Casual Leave: Every employee gets 12 casual leaves per calendar year. Casual leave cannot be carried forward to the next year. Apply at least 2 days in advance, except in emergencies.
+
+Sick Leave: Every employee gets 10 sick leaves per calendar year. A medical certificate is required if sick leave exceeds 2 consecutive days.
+
+Earned Leave: Every employee earns 18 days of earned leave per year. Up to 30 unused earned leave days can be carried forward to the next year.
+
+Maternity and Paternity Leave: Maternity leave is 26 weeks. Paternity leave is 5 working days, to be taken within 3 months of the child's birth.
+
+Leave Approval: All leave requests are approved by the reporting manager through the HR portal.

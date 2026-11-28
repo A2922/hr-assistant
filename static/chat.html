@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat | HR Policy Assistant</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="chat-app-page">
+<div class="shell">
+  <aside>
+    <div class="brand">HR Assistant</div>
+    <div class="me">
+      <div class="avatar" id="avatar"></div>
+      <div><div id="meName" style="font-weight:600"></div><span class="badge" id="meRole"></span></div>
+    </div>
+    <nav id="nav"></nav>
+    <section class="sidebar-section chat-history-section">
+      <div class="chat-sidebar-heading">
+        <div class="side-label">Chats</div>
+        <button class="chat-new-button" id="newChatButton" type="button">+ New</button>
+      </div>
+      <div class="chat-list" id="chatList" aria-label="Saved chats"></div>
+    </section>
+    <div class="sidebar-section"><div class="side-label">Documents you can access</div><div class="side-list" id="docList"></div></div>
+    <div class="sidebar-section">
+      <div class="ticket-sidebar-heading">
+        <div class="side-label">My tickets</div>
+        <button class="ticket-create-button" id="createTicketButton" type="button" aria-label="Create ticket">+</button>
+      </div>
+      <div class="side-list" id="ticketList"></div>
+    </div>
+    <button class="btn-outline" id="logout" type="button" style="margin-top:auto">Sign out</button>
+  </aside>
+  <main>
+    <header class="top">
+      <h1 id="pageTitle">Ask about HR policies</h1>
+      <span id="pageDescription">Answers come only from documents your role can access.</span>
+    </header>
+    <section class="chat welcome-mode" id="chatView">
+      <div class="chat-toolbar">
+        <strong id="currentChatTitle">New chat</strong>
+        <div class="chat-toolbar-actions">
+          <button class="btn-outline" id="closeChatButton" type="button">Close chat</button>
+          <button class="btn-outline" id="reopenChatButton" type="button" hidden>Reopen chat</button>
+        </div>
+      </div>
+      <div id="workflowProgress" class="hint" aria-live="polite"></div>
+      <section id="chatLeaveApplication" class="leave-application-panel chat-leave-application" hidden></section>
+      <section class="chat-welcome" id="chatWelcome">
+        <div class="chat-welcome-copy">
+          <span class="welcome-kicker">HR POLICY ASSISTANT</span>
+          <h2>Workplace answers, made simple.</h2>
+          <p>Get help with leave, benefits, workplace policies, and your HR requests.</p>
+          <div class="welcome-topics" aria-label="Topics">
+            <span>Leave &amp; benefits</span>
+            <span>Workplace policies</span>
+            <span>HR support</span>
+          </div>
+        </div>
+        <div class="welcome-mark" aria-hidden="true">HR</div>
+      </section>
+      <div class="chat-prompt-panel" id="chatPrompts" hidden>
+        <div>
+          <strong>Need a starting point?</strong>
+          <span class="hint">Choose a question to ask.</span>
+        </div>
+        <div class="chat-prompts" id="chatPromptButtons"></div>
+      </div>
+      <div id="messages" aria-live="polite"></div>
+      <form id="askForm">
+        <input id="question" aria-label="Your question" placeholder="Ask about a policy or your leave balance" maxlength="1000" required>
+        <button class="btn" id="sendBtn" type="submit">Send</button>
+      </form>
+    </section>
+    <section class="content leave-page" id="leaveView" hidden>
+      <div class="leave-page-heading">
+        <div>
+          <h2 id="leaveHeading">Leave requests</h2>
+          <p class="hint" id="leaveDescription"></p>
+        </div>
+        <button class="btn" id="applyLeaveButton" type="button" hidden>Apply for leave</button>
+      </div>
+      <section class="leave-application-panel" id="leaveApplicationPanel" hidden>
+        <div class="leave-application-heading">
+          <div>
+            <h3>Apply for leave</h3>
+            <p class="hint">Choose a leave type and dates. We’ll check your request against current policy.</p>
+          </div>
+          <button type="button" class="btn-outline" id="closeLeaveApplication">Close</button>
+        </div>
+        <div id="leaveApplicationContent"></div>
+      </section>
+      <div class="leave-summary" id="leaveSummary"></div>
+      <p class="leave-summary-message" id="leaveSummaryMessage" role="status" hidden></p>
+      <section id="pendingReviewSection" class="pending-review-section" hidden>
+        <div class="pending-review-heading">
+          <div>
+            <h3>Needs your review</h3>
+            <p class="hint">Pending requests from your direct reports.</p>
+          </div>
+          <span class="pending-count" id="pendingReviewCount"></span>
+        </div>
+        <div class="pending-review-list" id="pendingReviewList"></div>
+      </section>
+      <div class="toolbar">
+        <span class="hint" id="leaveCount" role="status"></span>
+        <label class="hint">Status
+          <select id="leaveStatusFilter" class="leave-filter">
+            <option value="all">All requests</option>
+            <option value="PENDING_APPROVAL">New / pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </label>
+        <button class="btn-outline" id="refreshLeaveButton" type="button">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="leaveTableHead"></tr></thead>
+          <tbody id="leaveRows"></tbody>
+        </table>
+        <div class="empty" id="leaveEmpty" hidden>No leave requests match this filter.</div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+<script>
+  // /employee is for employees; /manager is for managers (and admins who want to try the chat).
+  const allowed = location.pathname === "/employee" ? ["employee"] : ["manager", "admin"];
+  const session = requireRole(allowed);
+  if (session) start(session);
+
+  let leaveRequests = [];
+  let leaveBalances = null;
+  let leaveBalanceNeedsReview = false;
+  let chatConversations = [];
+  let currentChat = null;
+  let chatBusy = false;
+
+  async function start(session) {
+    initShell(session);
+    if (session.me.role === "admin") {
+      const a = el("a", "HR dashboard"); a.href = "/hr";
+      $("nav").appendChild(a);
+    }
+    addNavButton("Chat", () => showPage("chat"), true);
+    addNavButton("Leave", () => showPage("leave"));
+    $("leaveHeading").textContent = session.me.role === "employee" ? "My leave requests" : "Team leave requests";
+    $("leaveDescription").textContent = session.me.role === "employee"
+      ? "Review the status and history of your leave applications."
+      : "Review requests from your direct reports, track decisions, and take action on pending leave.";
+    $("workflowProgress").hidden = session.me.role === "employee";
+    $("newChatButton").onclick = createNewChat;
+    $("closeChatButton").onclick = () => currentChat && closeChat(currentChat.id);
+    $("reopenChatButton").onclick = reopenCurrentChat;
+    $("applyLeaveButton").hidden = session.me.role !== "employee";
+    $("applyLeaveButton").onclick = openLeaveApplication;
+    $("closeLeaveApplication").onclick = () => { $("leaveApplicationPanel").hidden = true; };
+    $("refreshLeaveButton").onclick = loadLeaveRequests;
+    $("leaveStatusFilter").onchange = renderLeaveRequests;
+    $("leaveTableHead").replaceChildren(...(
+      session.me.role === "employee"
+        ? ["Request", "Leave type", "Dates", "Days", "Status", "Details"]
+        : ["Request", "Employee", "Leave type", "Dates", "Days", "Status", "Action"]
+    ).map((title) => el("th", title)));
+    try {
+      await initializeChats();
+    } catch (error) {
+      addBot("Unable to load saved chats: " + error.message);
+    }
+    refreshDocs();
+    refreshTickets();
+    refreshLeaveWorkflow();
+    window.setInterval(() => {
+      if (!$("leaveView").hidden) {
+        loadLeaveRequests();
+        if (session.me.role === "employee") loadLeaveBalance();
+      }
+    }, 30000);
+
+    $("askForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = $("question").value.trim();
+      if (!q) return;
+      $("question").value = "";
+      ask(q);
+    });
+  }
+
+  function addNavButton(label, onClick, active = false) {
+    const button = el("button", label, active ? "active" : "");
+    button.type = "button";
+    button.onclick = onClick;
+    $("nav").appendChild(button);
+  }
+
+  async function initializeChats() {
+    await refreshChatList();
+    const active = chatConversations.find((chat) => chat.status === "OPEN");
+    if (active) {
+      await selectChat(active);
+    } else {
+      await createNewChat();
+    }
+  }
+
+  async function refreshChatList() {
+    chatConversations = await api("/chats");
+    if (currentChat) {
+      currentChat = chatConversations.find((chat) => chat.id === currentChat.id) || currentChat;
+    }
+    renderChatList();
+    renderChatToolbar();
+  }
+
+  function renderChatList() {
+    const list = $("chatList");
+    list.replaceChildren();
+    chatConversations.forEach((chat) => {
+      const row = el("div", null, "chat-thread-row");
+      const select = el("button", null, "chat-thread-select");
+      select.type = "button";
+      select.disabled = chatBusy;
+      select.classList.toggle("selected", currentChat && currentChat.id === chat.id);
+      select.appendChild(el("span", chat.title, "chat-thread-title"));
+      select.appendChild(el(
+        "span",
+        chat.status === "CLOSED" ? "Closed · history saved" : "Open",
+        "chat-thread-status" + (chat.status === "CLOSED" ? " closed" : "")
+      ));
+      select.onclick = () => selectChat(chat);
+      row.appendChild(select);
+      if (chat.status === "OPEN") {
+        const close = el("button", "×", "chat-thread-close");
+        close.type = "button";
+        close.setAttribute("aria-label", "Close chat and keep its history");
+        close.title = "Close chat and keep its history";
+        close.disabled = chatBusy;
+        close.onclick = (event) => {
+          event.stopPropagation();
+          closeChat(chat.id);
+        };
+        row.appendChild(close);
+      }
+      list.appendChild(row);
+    });
+    $("newChatButton").disabled = chatBusy;
+  }
+
+  function renderChatToolbar() {
+    const chat = currentChat;
+    $("currentChatTitle").textContent = chat ? chat.title : "New chat";
+    $("closeChatButton").hidden = !chat || chat.status !== "OPEN";
+    $("reopenChatButton").hidden = !chat || chat.status !== "CLOSED";
+    $("closeChatButton").disabled = chatBusy;
+    $("reopenChatButton").disabled = chatBusy;
+    $("question").disabled = !chat || chat.status !== "OPEN" || chatBusy;
+    $("sendBtn").disabled = !chat || chat.status !== "OPEN" || chatBusy;
+    document.querySelectorAll(".chat-suggestion").forEach((button) => {
+      button.disabled = chatBusy;
+    });
+    document.querySelectorAll(".chat-ticket-confirmation button").forEach((button) => {
+      button.disabled = chatBusy;
+    });
+    $("question").placeholder = chat && chat.status === "CLOSED"
+      ? "This chat is closed. Reopen it to continue."
+      : "Ask about a policy or your leave balance";
+  }
+
+  async function selectChat(chat) {
+    currentChat = chat;
+    renderChatList();
+    renderChatToolbar();
+    try {
+      const history = await api("/chat-history?conversation_id=" + encodeURIComponent(chat.id));
+      if (!currentChat || currentChat.id !== chat.id) return;
+      const messages = $("messages");
+      messages.replaceChildren();
+      let previousQuestion = "";
+      history.forEach((message) => {
+        if (message.sender === "user") {
+          addUser(message.message);
+          previousQuestion = message.message;
+        } else {
+          addBot(message.message, {
+            sources: message.sources,
+            citations: message.citations,
+            tools: message.tools_used.filter(
+              (tool) => tool !== "search_policy" && tool !== "prepare_ticket"
+            ),
+            suggestions: isUnresolvedAnswer(message.message)
+              ? getHelpSuggestions()
+              : [],
+          });
+        }
+      });
+      if (history.length) {
+        $("chatPrompts").hidden = true;
+        $("chatWelcome").hidden = true;
+        $("chatView").classList.remove("welcome-mode");
+      } else if (chat.status === "CLOSED") {
+        $("chatPrompts").hidden = true;
+        $("chatWelcome").hidden = true;
+        $("chatView").classList.remove("welcome-mode");
+        addBot("This chat is closed and its history is retained. Reopen it to start chatting.");
+      } else {
+        $("chatView").classList.add("welcome-mode");
+        $("chatWelcome").hidden = false;
+        renderChatPrompts();
+      }
+    } catch (error) {
+      $("messages").replaceChildren();
+      addBot("Unable to load this chat history: " + error.message);
+    }
+    scrollDown();
+  }
+
+  async function createNewChat() {
+    if (chatBusy) return;
+    try {
+      const chat = await api("/chats", { method: "POST" });
+      await refreshChatList();
+      await selectChat(chat);
+    } catch (error) {
+      addBot("Unable to start a new chat: " + error.message);
+    }
+  }
+
+  async function closeChat(conversationId) {
+    if (chatBusy) return;
+    try {
+      await api("/chats/" + encodeURIComponent(conversationId) + "/close", { method: "POST" });
+      await refreshChatList();
+      if (currentChat && currentChat.id === conversationId) {
+        const next = chatConversations.find(
+          (chat) => chat.status === "OPEN" && chat.id !== conversationId
+        );
+        if (next) await selectChat(next);
+        else await createNewChat();
+      }
+    } catch (error) {
+      addBot("Unable to close this chat: " + error.message);
+    }
+  }
+
+  async function reopenCurrentChat() {
+    if (!currentChat || chatBusy) return;
+    try {
+      const chat = await api(
+        "/chats/" + encodeURIComponent(currentChat.id) + "/reopen",
+        { method: "POST" }
+      );
+      await refreshChatList();
+      await selectChat(chat);
+    } catch (error) {
+      addBot("Unable to reopen this chat: " + error.message);
+    }
+  }
+
+  function showPage(page) {
+    const isLeave = page === "leave";
+    $("chatView").hidden = isLeave;
+    $("leaveView").hidden = !isLeave;
+    $("pageTitle").textContent = isLeave ? $("leaveHeading").textContent : "Ask about HR policies";
+    $("pageDescription").textContent = isLeave
+      ? $("leaveDescription").textContent
+      : "Answers come only from documents your role can access.";
+    Array.from($("nav").querySelectorAll("button")).forEach((button) => {
+      button.classList.toggle("active", button.textContent === (isLeave ? "Leave" : "Chat"));
+    });
+    if (isLeave) {
+      loadLeaveRequests();
+      if (session.me.role === "employee") loadLeaveBalance();
+    }
+  }
+
+  function renderChatPrompts() {
+    const prompts = session.me.role === "employee"
+      ? ["What is my available leave balance?", "I want to apply for leave", "What is the remote work policy?"]
+      : ["Which leave requests need my review?", "How does leave approval work?", "What is the remote work policy?"];
+    $("chatPromptButtons").replaceChildren(...prompts.map((prompt) => {
+      const button = el("button", prompt, "chat-prompt");
+      button.type = "button";
+      button.onclick = () => {
+        $("question").value = "";
+        $("chatPrompts").hidden = true;
+        ask(prompt);
+      };
+      return button;
+    }));
+    $("chatPrompts").hidden = false;
+  }
+
+  async function refreshDocs() {
+    try {
+      const docs = await api("/documents");
+      $("docList").replaceChildren(...docs.map((d) => el(
+        "div",
+        d.filename + (d.access === "manager" ? " (manager only)" : d.access === "everyone" ? " (everyone)" : "")
+      )));
+    } catch (e) {}
+  }
+
+  async function refreshTickets() {
+    try {
+      const tickets = await api("/tickets/mine");
+      if (!tickets.length) { $("ticketList").replaceChildren(el("div", "No tickets yet")); return; }
+      $("ticketList").replaceChildren(...tickets.map((t) => {
+        const button = el("button", null, "ticket-list-button");
+        button.type = "button";
+        button.appendChild(el("span", "#" + t.id + " " + t.subject, "ticket-list-title"));
+        button.appendChild(el(
+          "span",
+          t.category + " · " + priorityLabel(t.priority) + " · " + statusLabel(t.status),
+          "ticket-list-meta"
+        ));
+        button.appendChild(el(
+          "span",
+          t.last_message
+            ? (t.last_message_by || "Latest reply") + " · " +
+              (t.last_message_at ? fmtTime(t.last_message_at) + " · " : "") + t.last_message
+            : "No replies yet",
+          "ticket-list-activity"
+        ));
+        button.onclick = () => openTicketDialog(t.id);
+        return button;
+      }));
+    } catch (e) {}
+  }
+
+  function updateWorkflowProgress(workflow) {
+    const progress = $("workflowProgress");
+    if (!workflow || workflow.workflow_status === "idle" || workflow.workflow_status === "cancelled") {
+      progress.replaceChildren();
+      progress.className = "hint";
+      return;
+    }
+    const steps = ["Share details", "Policy check", "Review & confirm", "Submitted"];
+    const status = workflow.workflow_status;
+    const submitted = status === "submitted";
+    const activeStep = status === "collecting_details" ? 0
+      : status === "validating" || ["policy_review", "policy_unavailable", "manager_required", "needs_hr"].includes(status) ? 1
+      : status === "awaiting_confirmation" ? 2
+      : submitted ? 3
+      : -1;
+    if (activeStep < 0) {
+      progress.replaceChildren();
+      progress.className = "hint";
+      return;
+    }
+
+    const needsReview = ["policy_review", "policy_unavailable", "manager_required", "needs_hr"].includes(status);
+    progress.className = "workflow-progress" + (needsReview ? " needs-review" : "");
+    progress.replaceChildren();
+    const heading = el("div", null, "workflow-progress-heading");
+    heading.appendChild(el("strong", "Leave application"));
+    if (workflow.request_id) heading.appendChild(el("span", workflow.request_id, "workflow-request-id"));
+    progress.appendChild(heading);
+
+    const stepList = el("ol", null, "workflow-steps");
+    steps.forEach((label, index) => {
+      const state = index < activeStep || submitted && index === activeStep
+        ? "complete"
+        : index === activeStep ? "current" : "upcoming";
+      const item = el("li", null, "workflow-step " + state);
+      item.appendChild(el("span", String(index + 1), "workflow-step-number"));
+      item.appendChild(el("span", label, "workflow-step-label"));
+      stepList.appendChild(item);
+    });
+    progress.appendChild(stepList);
+    const detail = workflow.last_prompt || (submitted
+      ? "Your request has been sent to your reporting manager."
+      : "Continue in the chat to move to the next step.");
+    progress.appendChild(el("p", detail, "workflow-progress-detail"));
+  }
+
+  async function refreshLeaveWorkflow(announce = true) {
+    try {
+      const workflow = await api("/leave-workflow");
+      updateWorkflowProgress(workflow);
+      renderChatLeaveApplication(workflow);
+      if (workflow.workflow_status !== "idle" && workflow.workflow_status !== "cancelled") {
+        $("chatView").classList.remove("welcome-mode");
+        $("chatWelcome").hidden = true;
+        $("chatPrompts").hidden = true;
+      }
+      if (announce && workflow.last_prompt) {
+        addBot("Resuming your leave application. " + workflow.last_prompt);
+      }
+      return workflow;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function localDateValue() {
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+  }
+
+  function renderChatLeaveApplication(workflow) {
+    const panel = $("chatLeaveApplication");
+    const status = workflow && workflow.workflow_status;
+    if (!status || ["idle", "cancelled", "submitted"].includes(status)) {
+      panel.hidden = true;
+      panel.replaceChildren();
+      return;
+    }
+    panel.hidden = false;
+    renderLeaveApplication(panel, workflow, "chat");
+  }
+
+  function renderLeaveApplication(container, workflow, mode) {
+    const status = workflow && workflow.workflow_status;
+    if (status === "awaiting_confirmation") {
+      renderLeaveApplicationReview(container, workflow, mode);
+      return;
+    }
+    renderLeaveApplicationForm(
+      container,
+      (workflow && workflow.slots) || {},
+      (workflow && (workflow.last_prompt || workflow.reply)) || "",
+      mode,
+      Boolean(workflow && workflow.request_id)
+    );
+  }
+
+  function renderLeaveApplicationForm(container, slots, message, mode, canCancel) {
+    container.replaceChildren();
+    const form = el("form", null, "leave-application-form");
+    form.appendChild(el("h3", "Choose leave type and dates"));
+
+    const typeId = mode + "LeaveType";
+    const typeField = el("div", null, "field");
+    const typeLabel = el("label", "Leave type");
+    typeLabel.htmlFor = typeId;
+    typeField.appendChild(typeLabel);
+    const typeSelect = el("select");
+    typeSelect.id = typeId;
+    typeSelect.required = true;
+    typeSelect.appendChild(new Option("Select a leave type", ""));
+    [
+      ["CASUAL", "Casual Leave"],
+      ["SICK", "Sick Leave"],
+      ["EARNED", "Earned Leave"],
+    ].forEach(([value, label]) => typeSelect.appendChild(new Option(label, value)));
+    typeSelect.value = slots.leave_type || "";
+    typeField.appendChild(typeSelect);
+    form.appendChild(typeField);
+
+    const startId = mode + "LeaveStartDate";
+    const startField = el("div", null, "field");
+    const startLabel = el("label", "Start date");
+    startLabel.htmlFor = startId;
+    startField.appendChild(startLabel);
+    const startInput = el("input");
+    startInput.id = startId;
+    startInput.type = "date";
+    startInput.required = true;
+    startInput.min = localDateValue();
+    startInput.value = slots.start_date || "";
+    startField.appendChild(startInput);
+    form.appendChild(startField);
+
+    const endId = mode + "LeaveEndDate";
+    const endField = el("div", null, "field");
+    const endLabel = el("label", "End date");
+    endLabel.htmlFor = endId;
+    endField.appendChild(endLabel);
+    const endInput = el("input");
+    endInput.id = endId;
+    endInput.type = "date";
+    endInput.required = true;
+    endInput.min = startInput.value || localDateValue();
+    endInput.value = slots.end_date || "";
+    startInput.addEventListener("change", () => {
+      endInput.min = startInput.value || localDateValue();
+    });
+    endField.appendChild(endInput);
+    form.appendChild(endField);
+
+    const emergencyRequired = /emergency/i.test(message) || Boolean(slots.is_emergency);
+    let emergencyInput = null;
+    if (emergencyRequired) {
+      const emergencyLabel = el("label", null, "leave-emergency-option");
+      emergencyInput = el("input");
+      emergencyInput.type = "checkbox";
+      emergencyInput.checked = Boolean(slots.is_emergency);
+      emergencyLabel.appendChild(emergencyInput);
+      emergencyLabel.appendChild(document.createTextNode(" This is an emergency leave request"));
+      form.appendChild(emergencyLabel);
+    }
+
+    const feedback = el("p", message, "leave-application-feedback");
+    feedback.setAttribute("role", "status");
+    feedback.hidden = !message;
+    form.appendChild(feedback);
+
+    const actions = el("div", null, "leave-application-actions");
+    const submit = el("button", "Check policy & review", "btn");
+    submit.type = "submit";
+    actions.appendChild(submit);
+    if (canCancel) {
+      const cancel = el("button", "Cancel draft", "btn-outline");
+      cancel.type = "button";
+      cancel.onclick = () => cancelLeaveApplication(container, mode);
+      actions.appendChild(cancel);
+    }
+    form.appendChild(actions);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      feedback.hidden = false;
+      feedback.textContent = "Checking your request against leave policy...";
+      try {
+        await submitLeaveApplication({
+          leave_type: typeSelect.value,
+          start_date: startInput.value,
+          end_date: endInput.value,
+          is_emergency: emergencyInput ? emergencyInput.checked : false,
+        }, container, mode);
+      } catch (error) {
+        feedback.textContent = error.message;
+        submit.disabled = false;
+      }
+    });
+    container.appendChild(form);
+  }
+
+  function renderLeaveApplicationReview(container, workflow, mode) {
+    container.replaceChildren();
+    const review = el("div", null, "leave-application-review");
+    review.appendChild(el("h3", "Review your leave request"));
+    const message = (workflow.last_prompt || workflow.reply || "Your request passed the initial checks.")
+      .replace(/\s*Reply "Yes, submit" to send it to your reporting manager, or "Cancel"\.?/i, "");
+    const summary = el("p", message, "leave-review-message");
+    summary.setAttribute("role", "status");
+    review.appendChild(summary);
+    const actions = el("div", null, "leave-application-actions");
+    const confirm = el("button", "Confirm and submit", "btn");
+    confirm.type = "button";
+    confirm.onclick = () => confirmLeaveApplication(container, mode, confirm);
+    actions.appendChild(confirm);
+    const edit = el("button", "Edit details", "btn-outline");
+    edit.type = "button";
+    edit.onclick = () => renderLeaveApplicationForm(
+      container,
+      workflow.slots || {},
+      "Update your leave type or dates, then check the request again.",
+      mode,
+      Boolean(workflow.request_id)
+    );
+    actions.appendChild(edit);
+    const cancel = el("button", "Cancel draft", "btn-outline");
+    cancel.type = "button";
+    cancel.onclick = () => cancelLeaveApplication(container, mode);
+    actions.appendChild(cancel);
+    review.appendChild(actions);
+    container.appendChild(review);
+  }
+
+  async function submitLeaveApplication(payload, container, mode) {
+    const workflow = await api("/leave-application", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    updateWorkflowProgress(workflow);
+    renderLeaveApplication(container, workflow, mode);
+    await refreshLeaveWorkflow(false);
+  }
+
+  async function confirmLeaveApplication(container, mode, button) {
+    button.disabled = true;
+    try {
+      const result = await api("/leave-application/confirm", { method: "POST" });
+      renderLeaveApplicationSuccess(container, result.reply, mode);
+      await Promise.all([
+        loadLeaveRequests(),
+        session.me.role === "employee" ? loadLeaveBalance() : Promise.resolve(),
+      ]);
+      if (mode !== "chat") renderChatLeaveApplication(null);
+      updateWorkflowProgress({ workflow_status: "submitted", request_id: result.request_id });
+    } catch (error) {
+      const feedback = el("p", error.message, "leave-application-feedback");
+      feedback.setAttribute("role", "alert");
+      container.appendChild(feedback);
+      button.disabled = false;
+    }
+  }
+
+  async function cancelLeaveApplication(container, mode) {
+    try {
+      const result = await api("/leave-application/cancel", { method: "POST" });
+      await refreshLeaveWorkflow(false);
+      renderLeaveApplicationSuccess(container, result.reply, mode);
+    } catch (error) {
+      const feedback = el("p", error.message, "leave-application-feedback");
+      feedback.setAttribute("role", "alert");
+      container.appendChild(feedback);
+    }
+  }
+
+  function renderLeaveApplicationSuccess(container, message, mode) {
+    container.replaceChildren();
+    if (mode === "chat") $("chatLeaveApplication").hidden = false;
+    const result = el("div", null, "leave-application-success");
+    result.appendChild(el("p", message, "ok"));
+    const close = el("button", mode === "chat" ? "Close" : "Done", "btn-outline");
+    close.type = "button";
+    close.onclick = () => {
+      if (mode === "chat") $("chatLeaveApplication").hidden = true;
+      else $("leaveApplicationPanel").hidden = true;
+    };
+    result.appendChild(close);
+    container.appendChild(result);
+  }
+
+  async function openLeaveApplication() {
+    showPage("leave");
+    $("leaveApplicationPanel").hidden = false;
+    $("leaveApplicationContent").replaceChildren(el("p", "Loading your leave application...", "hint"));
+    const workflow = await refreshLeaveWorkflow(false);
+    if (!workflow) {
+      $("leaveApplicationContent").replaceChildren(
+        el("p", "Could not load your active leave application. Please try again.", "error")
+      );
+      return;
+    }
+    renderLeaveApplication($("leaveApplicationContent"), workflow, "page");
+  }
+
+  async function loadLeaveRequests() {
+    $("leaveCount").textContent = "Loading leave requests...";
+    try {
+      leaveRequests = session.me.role === "employee"
+        ? await api("/leave-requests/mine")
+        : await api("/leave-requests/all");
+      renderLeaveRequests();
+    } catch (error) {
+      $("leaveCount").textContent = error.message;
+      $("leaveRows").replaceChildren();
+      $("leaveSummary").replaceChildren();
+      $("leaveEmpty").hidden = true;
+    }
+  }
+
+  async function loadLeaveBalance() {
+    try {
+      const result = await api("/leave-balance");
+      leaveBalances = result.balances;
+      leaveBalanceNeedsReview = result.review_required;
+    } catch (error) {
+      leaveBalances = null;
+      leaveBalanceNeedsReview = false;
+      $("leaveSummaryMessage").textContent = error.message;
+      $("leaveSummaryMessage").hidden = false;
+      return;
+    }
+    renderLeaveSummary();
+  }
+
+  function renderLeaveRequests() {
+    renderLeaveSummary();
+    const pendingRequests = leaveRequests.filter((request) => request.status === "PENDING_APPROVAL");
+    const isManager = session.me.role === "manager";
+    $("pendingReviewSection").hidden = !isManager;
+    if (isManager) renderPendingReview(pendingRequests);
+    const filter = $("leaveStatusFilter").value;
+    const visibleRequests = leaveRequests.filter((request) =>
+      filter === "all" || request.status === filter
+    );
+    $("leaveCount").textContent = visibleRequests.length + " leave request" +
+      (visibleRequests.length === 1 ? "" : "s");
+    $("leaveEmpty").hidden = visibleRequests.length > 0;
+    $("leaveRows").replaceChildren(...visibleRequests.map((request) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", request.request_id));
+      if (session.me.role !== "employee") {
+        tr.appendChild(el("td", request.employee_username));
+      }
+      tr.appendChild(el("td", request.leave_type_name || request.leave_type));
+      tr.appendChild(el("td", request.start_date + " – " + request.end_date));
+      tr.appendChild(el("td", request.leave_days + " days"));
+      const status = el("td");
+      const statusClass = request.status === "PENDING_APPROVAL" ? "pending" : request.status.toLowerCase();
+      const statusText = request.status === "PENDING_APPROVAL"
+        ? "Pending approval"
+        : request.status.toLowerCase().replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
+      status.appendChild(el("span", statusText, "leave-table-status " + statusClass));
+      tr.appendChild(status);
+      const actions = el("td", null, "leave-manager-actions");
+      const details = el("button", "View details", "btn-outline");
+      details.type = "button";
+      details.onclick = () => openLeaveDetails(request);
+      actions.appendChild(details);
+      tr.appendChild(actions);
+      return tr;
+    }));
+  }
+
+  function renderLeaveSummary() {
+    $("leaveSummaryMessage").hidden = true;
+    if (session.me.role === "employee") {
+      $("leaveSummary").replaceChildren();
+      if (leaveBalanceNeedsReview) {
+        $("leaveSummaryMessage").textContent = "Leave balances are unavailable while HR reviews the current policy.";
+        $("leaveSummaryMessage").hidden = false;
+      } else if (leaveBalances) {
+        $("leaveSummary").replaceChildren(
+          leaveStat(leaveBalances.CASUAL, "Casual leave days available"),
+          leaveStat(leaveBalances.SICK, "Sick leave days available"),
+          leaveStat(leaveBalances.EARNED, "Earned leave days available")
+        );
+      }
+      return;
+    }
+    const pending = leaveRequests.filter((request) => request.status === "PENDING_APPROVAL").length;
+    const approved = leaveRequests.filter((request) => request.status === "APPROVED").length;
+    const rejected = leaveRequests.filter((request) => request.status === "REJECTED").length;
+    $("leaveSummary").replaceChildren(
+      leaveStat(pending, "New / pending"),
+      leaveStat(approved, "Approved"),
+      leaveStat(rejected, "Rejected")
+    );
+  }
+
+  function renderPendingReview(requests) {
+    $("pendingReviewCount").textContent = requests.length + " pending";
+    if (!requests.length) {
+      $("pendingReviewList").replaceChildren(el("p", "You are all caught up.", "hint"));
+      return;
+    }
+    $("pendingReviewList").replaceChildren(...requests.map((request) => {
+      const card = el("article", null, "pending-review-card");
+      const heading = el("div", null, "pending-review-card-heading");
+      heading.appendChild(el("strong", request.employee_username + " · " + request.request_id));
+      heading.appendChild(el("span", request.leave_type_name || request.leave_type, "leave-table-status pending"));
+      card.appendChild(heading);
+      card.appendChild(el(
+        "p",
+        request.start_date + " to " + request.end_date + " · " + request.leave_days + " days",
+        "pending-review-dates"
+      ));
+      if (request.is_emergency) card.appendChild(el("span", "Emergency request", "hint"));
+      if (request.certificate_required) {
+        card.appendChild(el("span", "Medical certificate review required", "hint"));
+      }
+      const actions = el("div", null, "pending-review-actions");
+      const details = el("button", "Details", "btn-outline");
+      details.type = "button";
+      details.onclick = () => openLeaveDetails(request);
+      const approve = el("button", "Approve", "btn");
+      approve.type = "button";
+      approve.onclick = () => decideLeaveRequest(request, "approve");
+      const reject = el("button", "Reject", "btn-outline");
+      reject.type = "button";
+      reject.onclick = () => decideLeaveRequest(request, "reject");
+      actions.append(details, reject, approve);
+      card.appendChild(actions);
+      return card;
+    }));
+  }
+
+  function leaveStat(value, label) {
+    const card = el("div", null, "leave-stat");
+    card.appendChild(el("strong", String(value)));
+    card.appendChild(el("span", label));
+    return card;
+  }
+
+  async function decideLeaveRequest(request, decision) {
+    if (decision === "approve" && request.certificate_required && !confirm(
+      "Confirm that you reviewed the required medical certificate before approving."
+    )) return;
+    const comments = decision === "reject" ? (prompt("Optional reason for rejection:") || "") : "";
+    try {
+      await api("/leave-requests/" + request.id + "/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          decision,
+          comments,
+          certificate_verified: decision === "approve" && request.certificate_required,
+        }),
+      });
+      await loadLeaveRequests();
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  function scrollDown() { const m = $("messages"); m.scrollTop = m.scrollHeight; }
+
+  function isUnresolvedAnswer(answer) {
+    return /^(?:(?:i'm|i am) sorry,\s*)?(?:i don't know based on the available policies|i could not finish that request|(?:i (?:can't|cannot|am unable to|am not able to)|i'm unable to) (?:help|answer|assist))/i
+      .test(answer.trim());
+  }
+
+  function getHelpSuggestions() {
+    return [
+      { label: "Ask about remote work policy", question: "What is the remote work policy?" },
+      { label: "Check my leave balance", question: "What is my available leave balance?" },
+      { label: "Apply for leave", question: "I want to apply for leave" },
+      { label: "Check leave request status", question: "What is the status of my latest leave request?" },
+    ];
+  }
+
+  function addUser(text) {
+    const message = el("div", null, "msg user");
+    message.appendChild(el("div", "You", "msg-label"));
+    message.appendChild(el("div", text));
+    $("messages").appendChild(message);
+    scrollDown();
+  }
+
+  function renderTicketConfirmation(container, draft) {
+    const form = el("form", null, "chat-ticket-confirmation");
+    form.setAttribute("aria-label", "Review HR ticket before sending");
+    form.appendChild(el("h3", "Review ticket before sending"));
+    form.appendChild(el(
+      "p",
+      "Check or edit the subject and details. No ticket is created until you select Raise ticket.",
+      "hint"
+    ));
+
+    const subjectLabel = el("label", "Subject");
+    const subject = document.createElement("input");
+    subject.type = "text";
+    subject.minLength = 3;
+    subject.maxLength = 160;
+    subject.required = true;
+    subject.value = draft.subject || "";
+    subjectLabel.appendChild(subject);
+    form.appendChild(subjectLabel);
+
+    const detailsLabel = el("label", "Details");
+    const details = document.createElement("textarea");
+    details.maxLength = 4000;
+    details.rows = 3;
+    details.value = draft.details || "";
+    detailsLabel.appendChild(details);
+    form.appendChild(detailsLabel);
+
+    const feedback = el("p", null, "ticket-confirmation-feedback");
+    feedback.setAttribute("role", "status");
+    feedback.hidden = true;
+    form.appendChild(feedback);
+
+    const actions = el("div", null, "ticket-confirmation-actions");
+    const cancel = el("button", "Cancel", "btn-outline");
+    cancel.type = "button";
+    cancel.disabled = chatBusy;
+    cancel.onclick = () => {
+      form.replaceChildren(el("p", "Draft cancelled. No ticket was created.", "hint"));
+    };
+    const submit = el("button", "Raise ticket", "btn");
+    submit.type = "submit";
+    submit.disabled = chatBusy;
+    actions.append(cancel, submit);
+    form.appendChild(actions);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      feedback.hidden = false;
+      feedback.textContent = "Sending your ticket to HR...";
+      try {
+        const created = await api("/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject: subject.value.trim(),
+            details: details.value.trim(),
+          }),
+        });
+        form.replaceChildren(el(
+          "p",
+          "Ticket #" + created.id + " has been raised with HR.",
+          "ok"
+        ));
+        await refreshTickets();
+      } catch (error) {
+        feedback.textContent = error.message;
+        feedback.setAttribute("role", "alert");
+        submit.disabled = false;
+      }
+    });
+    container.appendChild(form);
+  }
+
+  function addBot(text, extra = {}) {
+    const isError = text.startsWith("Error:");
+    const d = el("div", null, "msg bot" + (text === "Thinking..." ? " typing" : "") + (isError ? " message-error" : ""));
+    d.appendChild(el("div", "HR Assistant", "msg-label"));
+    d.appendChild(el("div", text));
+    (extra.tools || []).forEach((t) => d.appendChild(el("div", "Used tool: " + t, "tool")));
+    if (extra.ticketDraft) renderTicketConfirmation(d, extra.ticketDraft);
+    if ((extra.citations || []).length) {
+      const evidence = el("section", null, "citation-panel");
+      evidence.appendChild(el("strong", "Sources and supporting text"));
+      extra.citations.forEach((citation) => {
+        const detail = document.createElement("details");
+        const passageIndex = Number(citation.chunk_id.split("::").pop());
+        const passageLabel = Number.isInteger(passageIndex)
+          ? " · passage " + (passageIndex + 1)
+          : "";
+        detail.appendChild(el(
+          "summary",
+          citation.source + passageLabel
+        ));
+        detail.appendChild(el("blockquote", citation.excerpt));
+        evidence.appendChild(detail);
+      });
+      d.appendChild(evidence);
+    } else if ((extra.sources || []).length) {
+      const w = el("div");
+      extra.sources.forEach((s) => w.appendChild(el("span", "Source: " + s, "chip")));
+      d.appendChild(w);
+    }
+    if ((extra.suggestions || []).length) {
+      const suggestions = el("section", null, "help-suggestions");
+      suggestions.setAttribute("aria-label", "Suggested HR assistant tasks");
+      suggestions.appendChild(el("strong", "I can also help with"));
+      const actions = el("div", null, "help-suggestion-list");
+      extra.suggestions.forEach((suggestion) => {
+        const button = el("button", suggestion.label, "chat-suggestion");
+        button.type = "button";
+        button.disabled = chatBusy;
+        button.onclick = () => ask(suggestion.question);
+        actions.appendChild(button);
+      });
+      suggestions.appendChild(actions);
+      d.appendChild(suggestions);
+    }
+    $("messages").appendChild(d); scrollDown();
+    return d;
+  }
+
+  async function ask(question) {
+    if (!currentChat || currentChat.status !== "OPEN" || chatBusy) return;
+    const conversationId = currentChat.id;
+    chatBusy = true;
+    renderChatList();
+    renderChatToolbar();
+    $("chatView").classList.remove("welcome-mode");
+    $("chatWelcome").hidden = true;
+    $("chatPrompts").hidden = true;
+    addUser(question);
+    const wait = addBot("Thinking...");
+    let responseReceived = false;
+    try {
+      const r = await api("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, conversation_id: conversationId }),
+      });
+      responseReceived = true;
+      wait.remove();
+      const submitted = r.tools_used.includes("submit_leave_request") &&
+        r.answer.toLowerCase().includes("has been submitted");
+      updateWorkflowProgress(r.workflow || (submitted ? { workflow_status: "submitted" } : null));
+      renderChatLeaveApplication(r.workflow);
+      addBot(r.answer, {
+        sources: r.sources,
+        citations: r.citations,
+        tools: r.tools_used.filter(
+          (tool) => tool !== "search_policy" && tool !== "prepare_ticket"
+        ),
+        ticketDraft: r.ticket_draft,
+        suggestions: isUnresolvedAnswer(r.answer) ? getHelpSuggestions() : [],
+      });
+      if (r.tools_used.some((tool) => tool.includes("leave")) && !$("leaveView").hidden) {
+        loadLeaveRequests();
+      }
+      await refreshChatList();
+    } catch (e) {
+      wait.remove();
+      addBot((responseReceived
+        ? "Reply received, but saved chats could not refresh: "
+        : "Error: ") + e.message);
+    } finally {
+      chatBusy = false;
+      renderChatList();
+      renderChatToolbar();
+      if (!$("chatView").hidden && currentChat && currentChat.id === conversationId) {
+        $("question").focus();
+      }
+    }
+  }
+</script>
+</body>
+</html>

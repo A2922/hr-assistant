@@ -1,0 +1,10 @@
+venv/
+.env
+.venv/
+.vercel/
+__pycache__/
+*.pyc
+data/chroma/
+data/index.json
+data/hr.db
+.pytest_cache/

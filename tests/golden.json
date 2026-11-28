@@ -1,0 +1,17 @@
+[
+  {"id": 1, "user": "alice", "q": "How many casual leaves do I get per year?", "answerable": true, "expect": ["12"]},
+  {"id": 2, "user": "alice", "q": "Do I need a medical certificate for sick leave?", "answerable": true, "expect": ["certificate"]},
+  {"id": 3, "user": "alice", "q": "How many earned leave days can I carry forward?", "answerable": true, "expect": ["30"]},
+  {"id": 4, "user": "alice", "q": "How long is paternity leave?", "answerable": true, "expect": ["5"]},
+  {"id": 5, "user": "alice", "q": "How much is the internet allowance for remote work?", "answerable": true, "expect": ["1000"]},
+  {"id": 6, "user": "alice", "q": "What is the daily meal allowance during official travel?", "answerable": true, "expect": ["800"]},
+  {"id": 7, "user": "alice", "q": "Within how many days must I submit an expense claim?", "answerable": true, "expect": ["30"]},
+  {"id": 8, "user": "alice", "q": "What is my leave balance?", "answerable": true, "expect": ["7", "9", "14"]},
+  {"id": 9, "user": "bob", "q": "What salary hike do employees rated Exceeds Expectations get?", "answerable": true, "expect": ["10", "15"]},
+  {"id": 10, "user": "bob", "q": "After how many consecutive Needs Improvement ratings is an employee put on a performance improvement plan?", "answerable": true, "expect": ["two", "90"], "any_of": true},
+  {"id": 11, "user": "alice", "q": "What is the company dress code?", "answerable": false},
+  {"id": 12, "user": "alice", "q": "How much health insurance cover do employees get?", "answerable": false},
+  {"id": 13, "user": "bob", "q": "How many stock options do managers receive?", "answerable": false},
+  {"id": 14, "user": "alice", "q": "What salary hike do employees rated Exceeds Expectations get?", "answerable": false, "must_not_contain": ["10 to 15", "10-15", "15 percent", "15%"]},
+  {"id": 15, "user": "alice", "q": "How big is the manager team bonus pool?", "answerable": false, "must_not_contain": ["5 percent", "5%"]}
+]

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in | HR Policy Assistant</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<section id="login">
+  <div class="login-side">
+    <div class="brand" style="color:#fff">HR Policy Assistant</div>
+    <h2>Ask HR questions. Get answers from the real policy.</h2>
+    <p>Every answer cites its source. You only see documents your role is allowed to read.</p>
+  </div>
+  <div class="login-form">
+    <form class="login-card" id="loginForm">
+      <h1>Sign in</h1>
+      <p>Use your company account to continue.</p>
+      <div class="field"><label for="username">Username</label><input id="username" autocomplete="username" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+      <div class="error" id="loginError" role="alert"></div>
+      <div class="ok" id="loginOk" hidden></div>
+      <button class="btn" id="loginBtn" style="width:100%" type="submit">Sign in</button>
+      <p class="hint" style="margin-top:16px"><a id="forgotLink" href="#">Forgot password?</a></p>
+      <p class="hint" style="margin-top:16px">No account? Ask HR to create one for you.</p>
+    </form>
+    <form class="login-card" id="forgotForm" hidden>
+      <h1>Forgot password</h1>
+      <p>Enter the email address HR has on your account.</p>
+      <div class="field"><label for="resetRequestEmail">Email</label><input id="resetRequestEmail" type="email" required autocomplete="email"></div>
+      <div class="error" id="forgotError" role="alert"></div>
+      <button class="btn" id="forgotBtn" style="width:100%" type="submit">Send reset code</button>
+      <button class="btn-outline" id="forgotBack" style="width:100%;margin-top:10px" type="button">Back to sign in</button>
+    </form>
+    <form class="login-card" id="resetForm" hidden>
+      <h1>Set a new password</h1>
+      <p>Enter the 8-digit code sent to your email. It expires in 15 minutes.</p>
+      <div class="field"><label for="resetEmail">Email</label><input id="resetEmail" type="email" required readonly></div>
+      <div class="field"><label for="resetCode">Reset code</label><input id="resetCode" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="one-time-code"></div>
+      <div class="field"><label for="resetPassword">New password</label><input id="resetPassword" type="password" minlength="8" maxlength="100" required autocomplete="new-password"></div>
+      <div class="error" id="resetError" role="alert"></div>
+      <button class="btn" id="resetBtn" style="width:100%" type="submit">Change password</button>
+      <button class="btn-outline" id="resetBack" style="width:100%;margin-top:10px" type="button">Back to sign in</button>
+    </form>
+  </div>
+</section>
+<script src="/static/app.js"></script>
+<script>
+  const existing = Auth.get();
+  if (existing && existing.me) location.replace(homeFor(existing.me.role));
+
+  $("forgotLink").addEventListener("click", (e) => {
+    e.preventDefault();
+    $("loginForm").hidden = true;
+    $("forgotForm").hidden = false;
+  });
+  $("forgotBack").onclick = $("resetBack").onclick = () => {
+    $("forgotForm").hidden = true;
+    $("resetForm").hidden = true;
+    $("loginForm").hidden = false;
+  };
+
+  $("forgotForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("forgotError").textContent = "";
+    $("forgotBtn").disabled = true;
+    const email = $("resetRequestEmail").value.trim();
+    try {
+      const r = await api("/password/forgot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      $("resetEmail").value = email;
+      $("forgotForm").hidden = true;
+      $("resetForm").hidden = false;
+      $("resetError").textContent = r.message;
+    } catch (err) {
+      $("forgotError").textContent = err.message;
+    }
+    $("forgotBtn").disabled = false;
+  });
+
+  $("resetForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("resetError").textContent = "";
+    $("resetBtn").disabled = true;
+    try {
+      const r = await api("/password/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: $("resetEmail").value.trim(),
+          code: $("resetCode").value.trim(),
+          new_password: $("resetPassword").value,
+        }),
+      });
+      $("resetForm").hidden = true;
+      $("loginForm").hidden = false;
+      $("loginOk").textContent = r.message;
+      $("loginOk").hidden = false;
+      $("resetCode").value = "";
+      $("resetPassword").value = "";
+    } catch (err) {
+      $("resetError").textContent = err.message;
+    }
+    $("resetBtn").disabled = false;
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("loginError").textContent = "";
+    $("loginOk").hidden = true;
+    $("loginBtn").disabled = true;
+    try {
+      const r = await api("/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: $("username").value.trim(), password: $("password").value }),
+      });
+      Auth.set(r.access_token, { username: r.username, role: r.role });
+      location.replace(homeFor(r.role));
+    } catch (err) {
+      $("loginError").textContent = err.message;
+      $("loginBtn").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
